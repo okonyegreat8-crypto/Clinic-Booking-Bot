@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clinic dashboard</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #14181f; --muted: #5b6573; --line: #e2e6ec;
+    --accent: #0f766e; --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --info: #1d4ed8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1318; --card: #171c23; --text: #e8ecf1; --muted: #98a2b0; --line: #262d37;
+            --accent: #2dd4bf; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --info: #60a5fa; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 22px; margin: 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 18px 0; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .tile b { display: block; font-size: 28px; line-height: 1.1; }
+  .tile span { color: var(--muted); font-size: 13px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-top: 16px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 6px; border-top: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; border-top: 0; }
+  .chip { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+          border: 1px solid currentColor; white-space: nowrap; }
+  .booked { color: var(--warn); } .confirmed { color: var(--info); } .completed { color: var(--ok); }
+  .cancelled { color: var(--muted); } .no_show { color: var(--bad); }
+  button { font: inherit; font-size: 12px; padding: 4px 9px; margin-right: 4px; border-radius: 8px; cursor: pointer;
+           border: 1px solid var(--line); background: transparent; color: var(--text); }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  .empty { color: var(--muted); padding: 8px 0; }
+  .scroll { overflow-x: auto; }
+  #error { color: var(--bad); display: none; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="clinic">Clinic dashboard</h1>
+    <span class="muted" id="updated">Loading…</span>
+  </header>
+  <div id="error"></div>
+
+  <div class="tiles">
+    <div class="tile"><b id="t-booked">–</b><span>Waiting for confirmation (this week)</span></div>
+    <div class="tile"><b id="t-confirmed">–</b><span>Confirmed (this week)</span></div>
+    <div class="tile"><b id="t-reminders">–</b><span>Reminders sent (this week)</span></div>
+    <div class="tile"><b id="t-noshow">–</b><span>No-shows (this week)</span></div>
+    <div class="tile"><b id="t-rate">–</b><span>No-show rate (last 30 days)</span></div>
+  </div>
+
+  <section>
+    <h2>Today</h2>
+    <div class="scroll"><table><thead><tr><th>Time</th><th>Patient</th><th>Service</th><th>Status</th><th></th></tr></thead>
+    <tbody id="today"></tbody></table></div>
+  </section>
+
+  <section>
+    <h2>Next 7 days</h2>
+    <div class="scroll"><table><thead><tr><th>When</th><th>Patient</th><th>Service</th><th>Status</th></tr></thead>
+    <tbody id="upcoming"></tbody></table></div>
+  </section>
+</main>
+
+<script>
+const key = new URLSearchParams(location.search).get('key');
+const q = key ? '?key=' + encodeURIComponent(key) : '';
+const LABEL = { booked: 'Waiting', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show' };
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function chip(status) { return `<span class="chip ${status}">${LABEL[status] || esc(status)}</span>`; }
+function clock(s) { const [h, m] = s.slice(11).split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; }
+function when(s) { return new Date(s.replace(' ', 'T')).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + clock(s); }
+
+async function setStatus(id, status) {
+  await fetch(`/api/appointments/${id}/status${q}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+  load();
+}
+
+function todayRow(a) {
+  const open = a.status === 'booked' || a.status === 'confirmed' || a.status === 'completed' || a.status === 'no_show';
+  const buttons = open
+    ? `<button onclick="setStatus(${a.id},'completed')">Attended</button><button onclick="setStatus(${a.id},'no_show')">No-show</button>`
+    : '';
+  return `<tr><td>${clock(a.start_at)}</td><td>${esc(a.patient)}<div class="muted">${esc(a.phone)}</div></td><td>${esc(a.service)}</td><td>${chip(a.status)}</td><td>${buttons}</td></tr>`;
+}
+
+async function load() {
+  try {
+    const r = await fetch('/api/dashboard' + q);
+    if (!r.ok) throw new Error(r.status === 401 ? 'Wrong or missing dashboard key. Open this page as /?key=YOUR_KEY' : 'Could not load data (' + r.status + ')');
+    const d = await r.json();
+    document.getElementById('error').style.display = 'none';
+    document.getElementById('clinic').textContent = d.clinic;
+    document.getElementById('updated').textContent = 'Updated ' + d.now.slice(11) + ' · refreshes every 5 seconds';
+    document.getElementById('t-booked').textContent = d.week.booked;
+    document.getElementById('t-confirmed').textContent = d.week.confirmed;
+    document.getElementById('t-reminders').textContent = d.reminders_sent_week;
+    document.getElementById('t-noshow').textContent = d.week.no_show;
+    document.getElementById('t-rate').textContent = d.no_show_rate_30d === null ? '–' : d.no_show_rate_30d + '%';
+    document.getElementById('today').innerHTML = d.today.length ? d.today.map(todayRow).join('') : '<tr><td colspan="5" class="empty">No appointments today.</td></tr>';
+    document.getElementById('upcoming').innerHTML = d.upcoming.length
+      ? d.upcoming.map(a => `<tr><td>${when(a.start_at)}</td><td>${esc(a.patient)}</td><td>${esc(a.service)}</td><td>${chip(a.status)}</td></tr>`).join('')
+      : '<tr><td colspan="4" class="empty">Nothing booked yet.</td></tr>';
+  } catch (e) {
+    const box = document.getElementById('error');
+    box.textContent = e.message; box.style.display = 'block';
+  }
+}
+load();
+setInterval(load, 5000);
+</script>
+</body>
+</html>
