@@ -55,6 +55,14 @@ Start command for hosting: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
 Test numbers: the free Meta test number can message up to 5 numbers you verify. To set up a real clinic
 you need their own number registered as a WhatsApp Business number.
 
+## Deploy to Render
+
+Create a new Blueprint in Render from this repository. Render reads `render.yaml` for the web service
+and `.python-version` for the Python runtime. The Blueprint starts in demo mode and generates a
+dashboard key; find the key in the service's environment settings. Before using real patient data, set
+`DEMO_MODE=0`, configure the WhatsApp environment variables above, and use persistent storage for the
+SQLite database or move it to a managed database.
+
 ## How it is organised
 
 ```
