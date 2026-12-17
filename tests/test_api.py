@@ -31,16 +31,25 @@ def wa_payload(text, msg_id="wamid.1", sender="2348012345678", kind="text"):
 
 def test_health_and_pages(client):
     assert client.get("/health").json() == {"ok": True}
-    assert "Clinic dashboard" in client.get("/").text
-    assert "Patient chat demo" in client.get("/chat").text
-
-
-def test_public_root_redirects_to_chat_when_dashboard_key_is_set(client, monkeypatch):
-    monkeypatch.setenv("DASHBOARD_KEY", "letmein")
     response = client.get("/", follow_redirects=False)
     assert response.status_code == 307
     assert response.headers["location"] == "/chat"
+    assert "Patient chat demo" in client.get("/chat").text
+
+
+def test_public_root_redirects_without_a_valid_dashboard_key(client, monkeypatch):
+    monkeypatch.setenv("DASHBOARD_KEY", "letmein")
+    for params in ({}, {"key": "YOUR_KEY"}):
+        response = client.get("/", params=params, follow_redirects=False)
+        assert response.status_code == 307
+        assert response.headers["location"] == "/chat"
     assert "Clinic dashboard" in client.get("/", params={"key": "letmein"}).text
+
+
+def test_public_root_redirects_when_dashboard_key_is_unconfigured(client):
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/chat"
 
 
 def test_sim_info_returns_seeded_clinic_name(client):

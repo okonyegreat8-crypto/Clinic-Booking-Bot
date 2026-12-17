@@ -164,10 +164,11 @@ async def receive_webhook(request: Request):
 
 @app.get("/")
 def dashboard_page(key: str | None = Query(default=None)):
-    # On a public demo server, anyone opening the plain address lands on the patient chat
-    # instead of seeing a "missing key" error. The owner dashboard is  /?key=YOUR_KEY
-    if flag("DEMO_MODE") and env("DASHBOARD_KEY") and not key:
-        return RedirectResponse("/chat")
+    # Keep the public demo landing page on chat; only a valid key opens the owner dashboard.
+    if flag("DEMO_MODE"):
+        expected = env("DASHBOARD_KEY")
+        if not expected or not key or not hmac.compare_digest(expected, key):
+            return RedirectResponse("/chat")
     return FileResponse(STATIC / "dashboard.html")
 
 
