@@ -9,6 +9,7 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import unquote_to_bytes
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -163,10 +164,18 @@ async def receive_webhook(request: Request):
 # ---------------- owner dashboard ----------------
 
 @app.get("/")
-def dashboard_page(key: str | None = Query(default=None)):
+def dashboard_page(request: Request):
     # Keep the public demo landing page on chat; only a valid key opens the owner dashboard.
     if flag("DEMO_MODE"):
         expected = env("DASHBOARD_KEY")
+        key = None
+        for component in request.scope["query_string"].split(b"&"):
+            name, separator, value = component.partition(b"=")
+            if name == b"key" and separator:
+                try:
+                    key = unquote_to_bytes(value).decode("utf-8")
+                except UnicodeDecodeError:
+                    key = ""
         if not expected or not key or not hmac.compare_digest(expected, key):
             return RedirectResponse("/chat")
     return FileResponse(STATIC / "dashboard.html")

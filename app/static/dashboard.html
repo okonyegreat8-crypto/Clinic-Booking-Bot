@@ -71,7 +71,10 @@
 </main>
 
 <script>
-const key = new URLSearchParams(location.search).get('key');
+// URLSearchParams treats "+" as a space; read the raw value so generated keys survive.
+const keyMatch = location.search.match(/[?&]key=([^&#]*)/);
+let key = '';
+try { key = keyMatch ? decodeURIComponent(keyMatch[1]) : ''; } catch (e) { key = keyMatch ? keyMatch[1] : ''; }
 const q = key ? '?key=' + encodeURIComponent(key) : '';
 const LABEL = { booked: 'Waiting', confirmed: 'Confirmed', completed: 'Completed', cancelled: 'Cancelled', no_show: 'No-show' };
 

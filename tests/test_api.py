@@ -46,6 +46,14 @@ def test_public_root_redirects_without_a_valid_dashboard_key(client, monkeypatch
     assert "Clinic dashboard" in client.get("/", params={"key": "letmein"}).text
 
 
+def test_dashboard_accepts_literal_plus_and_reserved_key_characters(client, monkeypatch):
+    key = "a+b/c=d"
+    monkeypatch.setenv("DASHBOARD_KEY", key)
+    response = client.get("/?key=a+b/c=d", follow_redirects=False)
+    assert response.status_code == 200
+    assert client.get("/api/dashboard", params={"key": key}).status_code == 200
+
+
 def test_public_root_redirects_when_dashboard_key_is_unconfigured(client):
     response = client.get("/", follow_redirects=False)
     assert response.status_code == 307
