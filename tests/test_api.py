@@ -35,6 +35,18 @@ def test_health_and_pages(client):
     assert "Patient chat demo" in client.get("/chat").text
 
 
+def test_public_root_redirects_to_chat_when_dashboard_key_is_set(client, monkeypatch):
+    monkeypatch.setenv("DASHBOARD_KEY", "letmein")
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/chat"
+    assert "Clinic dashboard" in client.get("/", params={"key": "letmein"}).text
+
+
+def test_sim_info_returns_seeded_clinic_name(client):
+    assert client.get("/api/sim/info").json() == {"clinic": "Bright Smile Dental"}
+
+
 def test_webhook_verification(client):
     ok = client.get("/webhook", params={"hub.mode": "subscribe", "hub.verify_token": "verify-me", "hub.challenge": "42"})
     assert ok.status_code == 200 and ok.text == "42"

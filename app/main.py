@@ -12,7 +12,7 @@ from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel
 
 from . import dashboard, db
@@ -163,7 +163,11 @@ async def receive_webhook(request: Request):
 # ---------------- owner dashboard ----------------
 
 @app.get("/")
-def dashboard_page():
+def dashboard_page(key: str | None = Query(default=None)):
+    # On a public demo server, anyone opening the plain address lands on the patient chat
+    # instead of seeing a "missing key" error. The owner dashboard is  /?key=YOUR_KEY
+    if flag("DEMO_MODE") and env("DASHBOARD_KEY") and not key:
+        return RedirectResponse("/chat")
     return FileResponse(STATIC / "dashboard.html")
 
 
@@ -217,6 +221,14 @@ def sim_messages(phone: str, after: int = 0, conn=Depends(get_conn)):
         "SELECT id, direction, body, created_at FROM messages WHERE phone=? AND id>? ORDER BY id", (phone, after)
     ).fetchall()
     return [dict(r) for r in rows]
+
+
+@app.get("/api/sim/info")
+def sim_info(conn=Depends(get_conn)):
+    """Clinic name for the chat page header. Open (no dashboard key) because the demo chat is public."""
+    demo_only()
+    row = conn.execute("SELECT name FROM clinics WHERE id=?", (default_clinic_id(),)).fetchone()
+    return {"clinic": row["name"] if row else "Clinic"}
 
 
 class TickIn(BaseModel):
